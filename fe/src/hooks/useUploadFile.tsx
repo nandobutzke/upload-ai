@@ -1,7 +1,9 @@
 import { api } from "@/lib/axios";
+import { DEV_MODE } from "@/lib/devMode";
 import { ChangeEvent, FormEvent, ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 
 type Status = 'waiting' | 'uploading' | 'transcribing' | 'completed' | 'failed';
+type IndexStatus = 'idle' | 'indexing' | 'indexed';
 
 type UploadResponse = {
   id: string;
@@ -29,16 +31,22 @@ type UploadFileContextType = {
   description: string;
   hasGeneration: boolean;
   isGenerating: boolean;
+  indexStatus: IndexStatus;
   canUpload: boolean;
   canGenerate: boolean;
+  canIndex: boolean;
   handleCancelUpload: () => void;
   handleSelectedFile: (event: ChangeEvent<HTMLInputElement>) => void;
+  handleDroppedFile: (file: File) => void;
+  handleTranscriptionChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
   handleUploadVideo: (event: FormEvent<HTMLFormElement>) => void;
   handleGenerate: () => void;
+  handleIndex: () => void;
 };
 
 const POLL_INTERVAL_MS = 5000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
+const INDEX_MOCK_DELAY_MS = 900;
 
 const statusLabels: Record<Status, string> = {
   waiting: 'Aguardando',
@@ -83,6 +91,7 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
   const [description, setDescription] = useState('');
   const [hasGeneration, setHasGeneration] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [indexStatus, setIndexStatus] = useState<IndexStatus>('idle');
 
   const runIdRef = useRef(0);
   const busyRef = useRef(false);
@@ -114,6 +123,7 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
     setDescription('');
     setHasGeneration(false);
     setIsGenerating(false);
+    setIndexStatus('idle');
   }
 
   function handleCancelUpload() {
@@ -125,14 +135,7 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
     setErrorMessage('');
   }
 
-  function handleSelectedFile(event: ChangeEvent<HTMLInputElement>) {
-    const selectedFile = event.target.files?.[0];
-    event.target.value = '';
-
-    if (!selectedFile) {
-      return;
-    }
-
+  function selectVideoFile(selectedFile: File) {
     runIdRef.current += 1;
     busyRef.current = false;
     clearResult();
@@ -147,6 +150,29 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
     setErrorMessage('');
     setStatus('waiting');
     setVideoFile(selectedFile);
+  }
+
+  function handleSelectedFile(event: ChangeEvent<HTMLInputElement>) {
+    const selectedFile = event.target.files?.[0];
+    event.target.value = '';
+
+    if (!selectedFile) {
+      return;
+    }
+
+    selectVideoFile(selectedFile);
+  }
+
+  function handleDroppedFile(file: File) {
+    if (status === 'uploading' || status === 'transcribing') {
+      return;
+    }
+
+    selectVideoFile(file);
+  }
+
+  function handleTranscriptionChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    setTranscription(event.target.value);
   }
 
   async function pollTranscription(id: string, runId: number) {
@@ -294,8 +320,37 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
     }
   }
 
+  async function handleIndex() {
+    const hasText = Boolean(transcription.trim());
+
+    if (indexStatus === 'indexing' || !hasText) {
+      return;
+    }
+
+    if (!DEV_MODE && (status !== 'completed' || !uploadId)) {
+      return;
+    }
+
+    const runId = runIdRef.current;
+    setIndexStatus('indexing');
+
+    await wait(INDEX_MOCK_DELAY_MS);
+
+    if (runIdRef.current !== runId) {
+      return;
+    }
+
+    setIndexStatus('indexed');
+  }
+
   const canUpload = Boolean(videoFile) && (status === 'waiting' || status === 'failed');
   const canGenerate = status === 'completed' && !isGenerating && Boolean(uploadId);
+  const canIndex = DEV_MODE
+    ? Boolean(transcription.trim()) && indexStatus !== 'indexing'
+    : status === 'completed' &&
+      Boolean(transcription.trim()) &&
+      indexStatus !== 'indexing' &&
+      Boolean(uploadId);
 
   return (
     <UploadFileContext.Provider value={{
@@ -309,12 +364,17 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
       description,
       hasGeneration,
       isGenerating,
+      indexStatus,
       canUpload,
       canGenerate,
+      canIndex,
       handleCancelUpload,
       handleSelectedFile,
+      handleDroppedFile,
+      handleTranscriptionChange,
       handleUploadVideo,
       handleGenerate,
+      handleIndex,
     }}>
       {children}
     </UploadFileContext.Provider>
