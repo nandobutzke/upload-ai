@@ -1,30 +1,39 @@
-import { Github, Wand2 } from 'lucide-react';
-import { Button } from './components/shadcn/ui/Button';
-import { Separator } from './components/shadcn/ui/Separator';
-import { Textarea } from "./components/shadcn/ui/Textarea";
-import { Label } from "./components/shadcn/ui/Label";
-import VideoInputForm from "./components/VideoInputForm";
-import useUploadFile, { UploadFileProvider } from "./hooks/useUploadFile";
+import { useState } from "react";
+import { Github, Search, Upload } from "lucide-react";
+import { Button } from "./components/shadcn/ui/Button";
+import { Separator } from "./components/shadcn/ui/Separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/shadcn/ui/Tabs";
+import { SearchChat, type ChatMessage } from "./components/SearchChat";
+import { UploadWorkspace } from "./components/UploadWorkspace";
+import { UploadFileProvider } from "./hooks/useUploadFile";
+import { cn } from "./lib/utils";
+
+const RAG_PLACEHOLDER = "RAG ainda não conectado.";
+
+type WorkspaceTab = "upload" | "search";
 
 export function App() {
   return (
     <UploadFileProvider>
-      <Workspace />
+      <Shell />
     </UploadFileProvider>
   );
 }
 
-function Workspace() {
-  const {
-    transcription,
-    title,
-    description,
-    hasGeneration,
-    statusLabel,
-    canGenerate,
-    isGenerating,
-    handleGenerate,
-  } = useUploadFile();
+function Shell() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("upload");
+
+  function handleSend(content: string) {
+    const question = content.trim();
+    if (!question) return;
+
+    setMessages((current) => [
+      ...current,
+      { id: crypto.randomUUID(), role: "user", content: question },
+      { id: crypto.randomUUID(), role: "assistant", content: RAG_PLACEHOLDER },
+    ]);
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -43,61 +52,61 @@ function Workspace() {
         </div>
       </header>
 
-      <main className="flex-1 p-6 flex gap-6">
-        <div className="flex flex-col flex-1 gap-4">
-          <div className="space-y-2 flex-1 flex flex-col">
-            <Label htmlFor="transcription">Transcrição</Label>
-            <Textarea
-              id="transcription"
-              className="resize-none p-4 leading-relaxed flex-1 min-h-[240px]"
-              placeholder="A transcrição aparece aqui quando o processamento terminar."
-              readOnly
-              value={transcription}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as WorkspaceTab)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <div className="flex justify-center px-6 pt-4">
+          <TabsList className="relative grid h-12 grid-cols-2 gap-0 overflow-hidden rounded-lg bg-muted p-1 text-muted-foreground">
+            <span
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute inset-y-1 left-1 z-0 w-[calc(50%-0.25rem)] rounded-md border transition-all duration-300 ease-out",
+                activeTab === "upload"
+                  ? "translate-x-0 border-emerald-500 bg-emerald-500/10"
+                  : "translate-x-full border-sky-500 bg-sky-500/10"
+              )}
             />
-          </div>
 
-          <p className="text-sm text-muted-foreground">
-            Status: {statusLabel}. O botão de gerar libera quando a transcrição fica concluída.
-          </p>
+            <TabsTrigger
+              value="upload"
+              className={cn(
+                "relative z-10 inline-flex min-w-[10rem] items-center justify-center gap-2 px-6 text-sm font-medium text-muted-foreground shadow-none transition-colors",
+                "data-[state=active]:bg-transparent data-[state=active]:shadow-none",
+                "data-[state=active]:text-emerald-500"
+              )}
+            >
+              <Upload className="h-5 w-5" />
+              Upload
+            </TabsTrigger>
 
-          <Button
-            type="button"
-            onClick={handleGenerate}
-            disabled={!canGenerate}
-            className="w-fit"
-          >
-            {isGenerating ? 'Gerando...' : 'Gerar título e descrição'}
-            <Wand2 className="w-4 h-4 ml-2" />
-          </Button>
-
-          {hasGeneration && (
-            <div className="grid gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="title">Título</Label>
-                <Textarea
-                  id="title"
-                  readOnly
-                  value={title}
-                  className="resize-none"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="description">Descrição</Label>
-                <Textarea
-                  id="description"
-                  readOnly
-                  value={description}
-                  className="min-h-[120px] resize-none"
-                />
-              </div>
-            </div>
-          )}
+            <TabsTrigger
+              value="search"
+              className={cn(
+                "relative z-10 inline-flex min-w-[10rem] items-center justify-center gap-2 px-6 text-sm font-medium text-muted-foreground shadow-none transition-colors",
+                "data-[state=active]:bg-transparent data-[state=active]:shadow-none",
+                "data-[state=active]:text-sky-500"
+              )}
+            >
+              <Search className="h-5 w-5" />
+              Search
+            </TabsTrigger>
+          </TabsList>
         </div>
 
-        <aside className="w-80 space-y-6">
-          <VideoInputForm />
-        </aside>
-      </main>
+        <TabsContent value="upload" className="mt-0 hidden min-h-0 flex-1 flex-col data-[state=active]:flex">
+          <UploadWorkspace />
+        </TabsContent>
+
+        <TabsContent value="search" className="mt-0 hidden min-h-0 flex-1 flex-col p-6 data-[state=active]:flex">
+          <SearchChat
+            messages={messages}
+            onSend={handleSend}
+            onClear={() => setMessages([])}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

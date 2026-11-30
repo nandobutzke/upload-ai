@@ -1,6 +1,22 @@
 # Infraestrutura Serverless
 
-Upload do MP4 direto no S3, transcrição com o Amazon Transcribe e geração de título e descrição com o Amazon Nova Lite. Não há banco de dados: o JSON da transcrição fica no bucket e todos os objetos expiram depois de 1 dia.
+Upload do MP4 direto no S3, transcrição com o Amazon Transcribe e geração de título e descrição com o Amazon Nova Lite. O JSON da transcrição fica no bucket e todos os objetos expiram depois de 1 dia. Para estudos de RAG, há um Postgres local com pgvector (ainda sem schema de embeddings).
+
+## Banco local (pgvector)
+
+Na pasta `v2/`:
+
+```bash
+docker compose up -d
+```
+
+Connection string:
+
+```text
+postgresql://upload_ai:upload_ai@localhost:5480/upload_ai
+```
+
+O container sobe com a extensão `vector` habilitada. Os dados ficam no volume `pgdata` (só são apagados com `docker compose down -v`).
 
 ## Credenciais
 
