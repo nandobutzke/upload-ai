@@ -1,20 +1,19 @@
-import { Wand2 } from "lucide-react";
+import { Database } from "lucide-react";
 import { Button } from "./shadcn/ui/Button";
 import { Textarea } from "./shadcn/ui/Textarea";
 import { Label } from "./shadcn/ui/Label";
 import VideoInputForm from "./VideoInputForm";
 import useUploadFile from "../hooks/useUploadFile";
+import { DEV_MODE } from "@/lib/devMode";
 
 export function UploadWorkspace() {
   const {
     transcription,
-    title,
-    description,
-    hasGeneration,
     statusLabel,
-    canGenerate,
-    isGenerating,
-    handleGenerate,
+    indexStatus,
+    canIndex,
+    handleIndex,
+    handleTranscriptionChange,
   } = useUploadFile();
 
   return (
@@ -25,47 +24,38 @@ export function UploadWorkspace() {
           <Textarea
             id="transcription"
             className="resize-none p-4 leading-relaxed flex-1 min-h-[240px]"
-            placeholder="A transcrição aparece aqui quando o processamento terminar."
-            readOnly
+            placeholder={
+              DEV_MODE
+                ? "Digite ou cole uma transcrição (DEV MODE), ou aguarde o processamento do MP4."
+                : "A transcrição aparece aqui quando o processamento terminar."
+            }
+            readOnly={!DEV_MODE}
             value={transcription}
+            onChange={DEV_MODE ? handleTranscriptionChange : undefined}
           />
         </div>
 
         <p className="text-sm text-muted-foreground">
-          Status: {statusLabel}. O botão de gerar libera quando a transcrição fica concluída.
+          Status: {statusLabel}.{" "}
+          {DEV_MODE
+            ? "DEV MODE: o botão de indexar libera com qualquer texto na transcrição."
+            : "O botão de indexar libera quando a transcrição fica concluída."}
         </p>
 
         <Button
           type="button"
-          onClick={handleGenerate}
-          disabled={!canGenerate}
+          onClick={handleIndex}
+          disabled={!canIndex}
           className="w-fit"
         >
-          {isGenerating ? "Gerando..." : "Gerar título e descrição"}
-          <Wand2 className="w-4 h-4 ml-2" />
+          {indexStatus === "indexing"
+            ? "Indexando..."
+            : "Indexar no banco vetorial"}
+          <Database className="w-4 h-4 ml-2" />
         </Button>
 
-        {hasGeneration && (
-          <div className="grid gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="title">Título</Label>
-              <Textarea
-                id="title"
-                readOnly
-                value={title}
-                className="resize-none"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="description">Descrição</Label>
-              <Textarea
-                id="description"
-                readOnly
-                value={description}
-                className="min-h-[120px] resize-none"
-              />
-            </div>
-          </div>
+        {indexStatus === "indexed" && (
+          <p className="text-sm text-muted-foreground">Indexado com sucesso.</p>
         )}
       </div>
 
