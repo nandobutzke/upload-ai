@@ -1,0 +1,22 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: upload-ai-db
+    restart: unless-stopped
+    ports:
+      - "5480:5432"
+    environment:
+      POSTGRES_USER: upload_ai
+      POSTGRES_PASSWORD: upload_ai
+      POSTGRES_DB: upload_ai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-pgvector.sql:/docker-entrypoint-initdb.d/init-pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U upload_ai -d upload_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
