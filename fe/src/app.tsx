@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Github, Search, Upload } from "lucide-react";
 import { Button } from "./components/shadcn/ui/Button";
 import { Separator } from "./components/shadcn/ui/Separator";
@@ -6,9 +6,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/shadcn/ui
 import { SearchChat, type ChatMessage } from "./components/SearchChat";
 import { UploadWorkspace } from "./components/UploadWorkspace";
 import { UploadFileProvider } from "./hooks/useUploadFile";
+import { askQuestion, ragErrorMessage } from "./lib/ragApi";
 import { cn } from "./lib/utils";
-
-const RAG_PLACEHOLDER = "RAG ainda não conectado.";
 
 type WorkspaceTab = "upload" | "search";
 
@@ -23,16 +22,84 @@ export function App() {
 function Shell() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("upload");
+  const [isAsking, setIsAsking] = useState(false);
+  const isAskingRef = useRef(false);
+  const chatGenerationRef = useRef(0);
+  const askAbortRef = useRef<AbortController | null>(null);
 
-  function handleSend(content: string) {
+  function handleClear() {
+    chatGenerationRef.current += 1;
+    askAbortRef.current?.abort();
+    setMessages([]);
+  }
+
+  async function handleSend(content: string) {
     const question = content.trim();
-    if (!question) return;
+    if (!question || isAskingRef.current) return;
 
+    const generation = chatGenerationRef.current;
+    const controller = new AbortController();
+    askAbortRef.current = controller;
+    isAskingRef.current = true;
+    setIsAsking(true);
     setMessages((current) => [
       ...current,
       { id: crypto.randomUUID(), role: "user", content: question },
-      { id: crypto.randomUUID(), role: "assistant", content: RAG_PLACEHOLDER },
     ]);
+
+    const assistantId = crypto.randomUUID();
+    let received = false;
+
+    try {
+      await askQuestion(
+        question,
+        (chunk) => {
+          if (chatGenerationRef.current !== generation) return;
+
+          received = true;
+          setMessages((current) => {
+            const index = current.findIndex((message) => message.id === assistantId);
+
+            if (index === -1) {
+              return [...current, { id: assistantId, role: "assistant", content: chunk }];
+            }
+
+            return current.map((message) =>
+              message.id === assistantId
+                ? { ...message, content: message.content + chunk }
+                : message
+            );
+          });
+        },
+        controller.signal,
+      );
+
+      if (!received && chatGenerationRef.current === generation) {
+        setMessages((current) => [
+          ...current,
+          {
+            id: assistantId,
+            role: "assistant",
+            content: "Não foi possível falar com o servidor RAG local.",
+          },
+        ]);
+      }
+    } catch (error) {
+      if (controller.signal.aborted || chatGenerationRef.current !== generation || received) {
+        return;
+      }
+
+      setMessages((current) => [
+        ...current,
+        { id: assistantId, role: "assistant", content: ragErrorMessage(error) },
+      ]);
+    } finally {
+      if (askAbortRef.current === controller) {
+        askAbortRef.current = null;
+        isAskingRef.current = false;
+        setIsAsking(false);
+      }
+    }
   }
 
   return (
@@ -103,7 +170,8 @@ function Shell() {
           <SearchChat
             messages={messages}
             onSend={handleSend}
-            onClear={() => setMessages([])}
+            onClear={handleClear}
+            disabled={isAsking}
           />
         </TabsContent>
       </Tabs>

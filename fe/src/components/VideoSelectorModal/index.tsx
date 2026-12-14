@@ -1,17 +1,17 @@
 import { DragEvent, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../shadcn/ui/Dialog";
 
-import { FileVideo } from "lucide-react";
+import { FileAudio } from "lucide-react";
 import useUploadFile from "@/hooks/useUploadFile";
 import { Button } from "../shadcn/ui/Button";
 import { cn } from "@/lib/utils";
 
-function pickMp4(files: FileList | null | undefined) {
+function pickMp3(files: FileList | null | undefined) {
   if (!files?.length) {
     return null;
   }
 
-  return Array.from(files).find((file) => file.name.toLowerCase().endsWith(".mp4")) ?? null;
+  return Array.from(files).find((file) => file.name.toLowerCase().endsWith(".mp3")) ?? null;
 }
 
 export function VideoSelectorModal() {
@@ -45,7 +45,7 @@ export function VideoSelectorModal() {
       return;
     }
 
-    const file = pickMp4(event.dataTransfer.files);
+    const file = pickMp3(event.dataTransfer.files);
 
     if (file) {
       handleDroppedFile(file);
@@ -61,51 +61,44 @@ export function VideoSelectorModal() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <label
+        <button
+          type="button"
           className={dropZoneClass}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         >
-          {previewUrl ? (
-            <video src={previewUrl} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 w-full h-full object-cover" />
-          ) : (
-            <>
-              <FileVideo className="w-4 h-4" />
-              Selecione ou arraste um MP4
-            </>
-          )}
-        </label>
+          <FileAudio className="w-4 h-4" />
+          {previewUrl ? "MP3 selecionado" : "Selecione ou arraste um MP3"}
+        </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[700px]">
         <DialogHeader>
-          <DialogTitle>Selecione um vídeo</DialogTitle>
+          <DialogTitle>Selecione um áudio</DialogTitle>
           <DialogDescription>
-            Escolha ou arraste um arquivo .mp4. A prévia usa o arquivo neste computador.
+            Escolha ou arraste um arquivo .mp3. A prévia usa o arquivo neste computador.
           </DialogDescription>
         </DialogHeader>
 
+        {previewUrl && (
+          <audio src={previewUrl} controls preload="metadata" className="w-full" />
+        )}
+
         <label
-          htmlFor="video"
+          htmlFor="audio"
           className={cn(dropZoneClass, "text-lg")}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         >
-          {previewUrl ? (
-            <video src={previewUrl} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 w-full h-full object-cover" />
-          ) : (
-            <>
-              <FileVideo className="w-4 h-4" />
-              Selecione ou arraste um MP4
-            </>
-          )}
+          <FileAudio className="w-4 h-4" />
+          Selecione ou arraste um MP3
         </label>
 
         <input
           type="file"
-          id="video"
-          accept=".mp4,video/mp4"
+          id="audio"
+          accept=".mp3,audio/mpeg"
           className="sr-only"
           onChange={handleSelectedFile}
           disabled={isBusy}
@@ -113,7 +106,7 @@ export function VideoSelectorModal() {
 
         <DialogFooter className="self-end">
           <DialogClose asChild>
-            <Button type="button">Usar este vídeo</Button>
+            <Button type="button">Usar este áudio</Button>
           </DialogClose>
         </DialogFooter>
       </DialogContent>
