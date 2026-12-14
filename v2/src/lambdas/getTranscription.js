@@ -3,7 +3,7 @@ const {
   GetTranscriptionJobCommand,
 } = require('@aws-sdk/client-transcribe');
 const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
-const { json } = require('./http');
+const { json } = require('../utils/http');
 
 const transcribe = new TranscribeClient({});
 const s3 = new S3Client({});

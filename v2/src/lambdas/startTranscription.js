@@ -13,10 +13,10 @@ const handler = async (event) => {
   for (const record of records) {
     const bucket = record.s3.bucket.name;
     const key = decodeS3Key(record.s3.object.key);
-    const match = key.match(/^uploads\/([0-9a-fA-F-]{36})\.mp4$/);
+    const match = key.match(/^uploads\/([0-9a-fA-F-]{36})\.mp3$/);
 
     if (!match) {
-      console.log('Ignoring object outside uploads/{id}.mp4', key);
+      console.log('Ignoring object outside uploads/{id}.mp3', key);
       continue;
     }
 
@@ -27,7 +27,7 @@ const handler = async (event) => {
         new StartTranscriptionJobCommand({
           TranscriptionJobName: id,
           LanguageCode: 'pt-BR',
-          MediaFormat: 'mp4',
+          MediaFormat: 'mp3',
           Media: {
             MediaFileUri: `s3://${bucket}/${key}`,
           },

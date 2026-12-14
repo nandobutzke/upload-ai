@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ArrowUp, Trash2 } from "lucide-react";
 import { Button } from "./shadcn/ui/Button";
 import { Textarea } from "./shadcn/ui/Textarea";
@@ -14,12 +14,22 @@ type SearchChatProps = {
   messages: ChatMessage[];
   onSend: (content: string) => void;
   onClear: () => void;
+  disabled?: boolean;
 };
 
-export function SearchChat({ messages, onSend, onClear }: SearchChatProps) {
+export function SearchChat({ messages, onSend, onClear, disabled = false }: SearchChatProps) {
   const [draft, setDraft] = useState("");
-  const canSend = draft.trim().length > 0;
+  const transcriptRef = useRef<HTMLDivElement>(null);
+  const canSend = !disabled && draft.trim().length > 0;
   const hasHistory = messages.length > 0;
+
+  useEffect(() => {
+    const transcript = transcriptRef.current;
+
+    if (!transcript) return;
+
+    transcript.scrollTop = transcript.scrollHeight;
+  }, [messages]);
 
   function submit() {
     if (!canSend) return;
@@ -41,14 +51,14 @@ export function SearchChat({ messages, onSend, onClear }: SearchChatProps) {
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={transcriptRef} className="min-h-0 flex-1 overflow-y-auto">
         {hasHistory ? (
           <div className="flex flex-col gap-4 py-2">
             {messages.map((message) => (
               <div
                 key={message.id}
                 className={cn(
-                  "max-w-[80%] text-sm leading-relaxed",
+                  "max-w-[80%] whitespace-pre-wrap break-words text-sm leading-relaxed",
                   message.role === "user"
                     ? "ml-auto rounded-2xl bg-muted px-4 py-3"
                     : "mr-auto px-1 py-1"
@@ -75,6 +85,7 @@ export function SearchChat({ messages, onSend, onClear }: SearchChatProps) {
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
+          disabled={disabled}
           placeholder="Pergunte sobre os vídeos transcritos"
           className="min-h-[72px] resize-none border-0 bg-transparent p-2 shadow-none focus-visible:ring-0"
           aria-label="Pergunta"

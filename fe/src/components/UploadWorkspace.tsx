@@ -26,7 +26,7 @@ export function UploadWorkspace() {
             className="resize-none p-4 leading-relaxed flex-1 min-h-[240px]"
             placeholder={
               DEV_MODE
-                ? "Digite ou cole uma transcrição (DEV MODE), ou aguarde o processamento do MP4."
+                ? "Digite ou cole uma transcrição (DEV MODE), ou aguarde o processamento do MP3."
                 : "A transcrição aparece aqui quando o processamento terminar."
             }
             readOnly={!DEV_MODE}
