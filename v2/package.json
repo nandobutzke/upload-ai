@@ -1,15 +1,19 @@
 {
   "name": "upload-ai-infra",
   "private": true,
-  "description": "API de upload, transcrição e geração de título/descrição.",
+  "description": "API de upload e transcrição, com RAG local.",
   "engines": {
     "node": ">=22"
+  },
+  "scripts": {
+    "rag:server": "node src/server/localServer.js"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.940.0",
     "@aws-sdk/client-s3": "^3.940.0",
     "@aws-sdk/client-transcribe": "^3.940.0",
-    "@aws-sdk/s3-request-presigner": "^3.940.0"
+    "@aws-sdk/s3-request-presigner": "^3.940.0",
+    "pg": "^8.13.1"
   },
   "devDependencies": {
     "serverless": "^4.22.0"

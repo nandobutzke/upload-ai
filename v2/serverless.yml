@@ -9,11 +9,11 @@ provider:
   timeout: 15
   environment:
     BUCKET_NAME: ${self:custom.bucketName}
-    MODEL_ID: us.amazon.nova-lite-v1:0
   httpApi:
     cors:
       allowedOrigins:
         - http://localhost:5173
+        - http://127.0.0.1:5173
       allowedHeaders:
         - Content-Type
       allowedMethods:
@@ -40,14 +40,6 @@ provider:
             - transcribe:StartTranscriptionJob
             - transcribe:GetTranscriptionJob
           Resource: '*'
-        - Effect: Allow
-          Action:
-            - bedrock:InvokeModel
-          Resource:
-            # us.amazon.nova-lite-v1:0 is a cross-region inference profile.
-            # InvokeModel needs the profile and the foundation model it routes to.
-            - arn:aws:bedrock:${aws:region}:${aws:accountId}:inference-profile/us.amazon.nova-lite-v1:0
-            - arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0
   # Built-in S3 event owns the bucket and the object-created notification.
   # NotificationConfiguration is not set on a separate bucket resource, so the
   # Lambda permission and the bucket notification do not form a CloudFormation cycle.
@@ -68,6 +60,7 @@ provider:
               - PUT
             AllowedOrigins:
               - http://localhost:5173
+              - http://127.0.0.1:5173
       lifecycleConfiguration:
         Rules:
           - Id: ExpireAllObjectsAfterOneDay
@@ -77,38 +70,27 @@ provider:
 
 functions:
   createUpload:
-    handler: src/createUpload.handler
+    handler: src/lambdas/createUpload.handler
     events:
       - httpApi:
           method: POST
           path: /uploads
 
   startTranscription:
-    handler: src/startTranscription.handler
+    handler: src/lambdas/startTranscription.handler
     events:
       - s3:
           bucket: media
           event: s3:ObjectCreated:*
           rules:
             - prefix: uploads/
-            - suffix: .mp4
-
+            - suffix: .mp3
   getTranscription:
-    handler: src/getTranscription.handler
+    handler: src/lambdas/getTranscription.handler
     events:
       - httpApi:
           method: GET
           path: /transcriptions/{id}
-
-  generateCopy:
-    handler: src/generateCopy.handler
-    # HTTP API cuts the request at 30s. Stay under that so a finished
-    # invocation is still able to return title and description.
-    timeout: 29
-    events:
-      - httpApi:
-          method: POST
-          path: /generations
 
 custom:
   bucketName: upload-ai-${sls:stage}-${aws:accountId}

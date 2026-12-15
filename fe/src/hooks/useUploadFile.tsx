@@ -1,7 +1,10 @@
 import { api } from "@/lib/axios";
+import { DEV_MODE } from "@/lib/devMode";
+import { indexTranscription, ragErrorMessage } from "@/lib/ragApi";
 import { ChangeEvent, FormEvent, ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 
 type Status = 'waiting' | 'uploading' | 'transcribing' | 'completed' | 'failed';
+type IndexStatus = 'idle' | 'indexing' | 'indexed';
 
 type UploadResponse = {
   id: string;
@@ -13,11 +16,6 @@ type TranscriptionResponse = {
   text?: string;
 };
 
-type GenerationResponse = {
-  title: string;
-  description: string;
-};
-
 type UploadFileContextType = {
   previewUrl?: string;
   selectedFileName: string;
@@ -25,20 +23,20 @@ type UploadFileContextType = {
   statusLabel: string;
   errorMessage: string;
   transcription: string;
-  title: string;
-  description: string;
-  hasGeneration: boolean;
-  isGenerating: boolean;
+  indexStatus: IndexStatus;
   canUpload: boolean;
-  canGenerate: boolean;
+  canIndex: boolean;
   handleCancelUpload: () => void;
   handleSelectedFile: (event: ChangeEvent<HTMLInputElement>) => void;
+  handleDroppedFile: (file: File) => void;
+  handleTranscriptionChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
   handleUploadVideo: (event: FormEvent<HTMLFormElement>) => void;
-  handleGenerate: () => void;
+  handleIndex: () => void;
 };
 
 const POLL_INTERVAL_MS = 5000;
 const POLL_TIMEOUT_MS = 10 * 60 * 1000;
+const DEV_SOURCE_ID = 'dev-manual';
 
 const statusLabels: Record<Status, string> = {
   waiting: 'Aguardando',
@@ -50,8 +48,8 @@ const statusLabels: Record<Status, string> = {
 
 const UploadFileContext = createContext<UploadFileContextType | null>(null);
 
-function isMp4(file: File) {
-  return file.name.toLowerCase().endsWith('.mp4');
+function isMp3(file: File) {
+  return file.name.toLowerCase().endsWith('.mp3');
 }
 
 function wait(ms: number) {
@@ -79,13 +77,11 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
   const [status, setStatus] = useState<Status>('waiting');
   const [errorMessage, setErrorMessage] = useState('');
   const [transcription, setTranscription] = useState('');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [hasGeneration, setHasGeneration] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [indexStatus, setIndexStatus] = useState<IndexStatus>('idle');
 
   const runIdRef = useRef(0);
   const busyRef = useRef(false);
+  const transcriptionRef = useRef('');
 
   useEffect(() => {
     if (!videoFile) {
@@ -107,13 +103,16 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
     };
   }, []);
 
+  function changeTranscription(text: string) {
+    transcriptionRef.current = text;
+    setTranscription(text);
+    setIndexStatus((current) => (current === 'indexed' ? 'idle' : current));
+  }
+
   function clearResult() {
     setUploadId(null);
-    setTranscription('');
-    setTitle('');
-    setDescription('');
-    setHasGeneration(false);
-    setIsGenerating(false);
+    changeTranscription('');
+    setIndexStatus('idle');
   }
 
   function handleCancelUpload() {
@@ -125,6 +124,23 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
     setErrorMessage('');
   }
 
+  function selectVideoFile(selectedFile: File) {
+    runIdRef.current += 1;
+    busyRef.current = false;
+    clearResult();
+
+    if (!isMp3(selectedFile)) {
+      setVideoFile(null);
+      setStatus('failed');
+      setErrorMessage('O arquivo precisa ser .mp3.');
+      return;
+    }
+
+    setErrorMessage('');
+    setStatus('waiting');
+    setVideoFile(selectedFile);
+  }
+
   function handleSelectedFile(event: ChangeEvent<HTMLInputElement>) {
     const selectedFile = event.target.files?.[0];
     event.target.value = '';
@@ -133,20 +149,19 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
       return;
     }
 
-    runIdRef.current += 1;
-    busyRef.current = false;
-    clearResult();
+    selectVideoFile(selectedFile);
+  }
 
-    if (!isMp4(selectedFile)) {
-      setVideoFile(null);
-      setStatus('failed');
-      setErrorMessage('O arquivo precisa ser .mp4.');
+  function handleDroppedFile(file: File) {
+    if (status === 'uploading' || status === 'transcribing') {
       return;
     }
 
-    setErrorMessage('');
-    setStatus('waiting');
-    setVideoFile(selectedFile);
+    selectVideoFile(file);
+  }
+
+  function handleTranscriptionChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    changeTranscription(event.target.value);
   }
 
   async function pollTranscription(id: string, runId: number) {
@@ -197,10 +212,10 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
       return;
     }
 
-    if (!videoFile || !isMp4(videoFile)) {
+    if (!videoFile || !isMp3(videoFile)) {
       setVideoFile(null);
       setStatus('failed');
-      setErrorMessage('O arquivo precisa ser .mp4.');
+      setErrorMessage('O arquivo precisa ser .mp3.');
       return;
     }
 
@@ -221,7 +236,7 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
       const putResponse = await fetch(data.url, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'video/mp4',
+          'Content-Type': 'audio/mpeg',
         },
         body: file,
       });
@@ -243,7 +258,7 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
         return;
       }
 
-      setTranscription(text);
+      changeTranscription(text);
       setStatus('completed');
     } catch (error) {
       if (runIdRef.current !== runId) {
@@ -259,43 +274,48 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
     }
   }
 
-  async function handleGenerate() {
-    if (status !== 'completed' || !uploadId || isGenerating) {
+  async function handleIndex() {
+    const hasText = Boolean(transcription.trim());
+
+    if (indexStatus === 'indexing' || !hasText) {
       return;
     }
 
+    if (!DEV_MODE && (status !== 'completed' || !uploadId)) {
+      return;
+    }
+
+    const sourceId = uploadId ?? DEV_SOURCE_ID;
+    const text = transcription;
     const runId = runIdRef.current;
-    const id = uploadId;
-    setIsGenerating(true);
+    setIndexStatus('indexing');
     setErrorMessage('');
 
     try {
-      const { data } = await api.post<GenerationResponse>('/generations', {
-        id,
-      });
+      await indexTranscription({ sourceId, text });
 
       if (runIdRef.current !== runId) {
         return;
       }
 
-      setTitle(data.title);
-      setDescription(data.description);
-      setHasGeneration(true);
-    } catch {
+      setIndexStatus(transcriptionRef.current === text ? 'indexed' : 'idle');
+    } catch (error) {
       if (runIdRef.current !== runId) {
         return;
       }
 
-      setErrorMessage('Não foi possível gerar o título e a descrição.');
-    } finally {
-      if (runIdRef.current === runId) {
-        setIsGenerating(false);
-      }
+      setIndexStatus('idle');
+      setErrorMessage(ragErrorMessage(error, 'Não foi possível indexar a transcrição.'));
     }
   }
 
   const canUpload = Boolean(videoFile) && (status === 'waiting' || status === 'failed');
-  const canGenerate = status === 'completed' && !isGenerating && Boolean(uploadId);
+  const canIndex = DEV_MODE
+    ? Boolean(transcription.trim()) && indexStatus !== 'indexing'
+    : status === 'completed' &&
+      Boolean(transcription.trim()) &&
+      indexStatus !== 'indexing' &&
+      Boolean(uploadId);
 
   return (
     <UploadFileContext.Provider value={{
@@ -305,16 +325,15 @@ export function UploadFileProvider({ children }: UploadFileProviderProps) {
       statusLabel: statusLabels[status],
       errorMessage,
       transcription,
-      title,
-      description,
-      hasGeneration,
-      isGenerating,
+      indexStatus,
       canUpload,
-      canGenerate,
+      canIndex,
       handleCancelUpload,
       handleSelectedFile,
+      handleDroppedFile,
+      handleTranscriptionChange,
       handleUploadVideo,
-      handleGenerate,
+      handleIndex,
     }}>
       {children}
     </UploadFileContext.Provider>

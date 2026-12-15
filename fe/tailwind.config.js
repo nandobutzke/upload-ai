@@ -55,6 +55,10 @@ module.exports = withMT({
         },
         emerald: {
           400: "#34d399",
+          500: "#10b981",
+        },
+        sky: {
+          500: "#0ea5e9",
         },
       },
       borderRadius: {

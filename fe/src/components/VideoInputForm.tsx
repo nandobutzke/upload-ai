@@ -25,7 +25,7 @@ export default function VideoInputForm() {
       <div className="space-y-2">
         <Label>Arquivo</Label>
         <p className="text-sm text-muted-foreground break-all">
-          {selectedFileName || 'Nenhum MP4 selecionado'}
+          {selectedFileName || 'Nenhum MP3 selecionado'}
         </p>
       </div>
 
@@ -43,7 +43,7 @@ export default function VideoInputForm() {
         data-success={status === 'completed'}
         className="w-full data-[success=true]:bg-emerald-400"
       >
-        {status === 'waiting' || status === 'failed' ? 'Enviar MP4' : statusLabel}
+        {status === 'waiting' || status === 'failed' ? 'Enviar MP3' : statusLabel}
         <Upload className="w-4 h-4 ml-2" />
       </Button>
     </form>
